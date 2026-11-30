@@ -29,11 +29,12 @@ PRIOR_XMP = """<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://ww
  xcr:CalibrationPrior="unknown" xcr:CalibrationGroup="{group}" xcr:DistortionGroup="{group}" xcr:InMeshing="1"
  xcr:InTexturing="1"/></rdf:RDF></x:xmpmeta>
 """
-# model export: binary PLY with vertex colors, in the scene frame (the frame of the exported XMP poses).
+# model export: binary PLY with vertex colors, in the frame of the exported XMP poses (exportCoordinateSystemType 3,
+# "Same as XMP"; 0, "Grid plane", is shifted from the XMP frame by ~0.2 unit, i.e. ~9 px in the images).
 # The .rsInfo RealityScan writes next to an export, as is (a hand-written subset is rejected: err 5637).
 # exportVertexColors must stay "0": "1" writes the plain meshColor (white) instead of the computed vertex colors
 EXPORT_PARAMS = """<Model globalCoordinateSystem="+proj=geocent +ellps=WGS84 +no_defs" globalCoordinateSystemWkt=""
-   globalCoordinateSystemName="local:1 - Euclidean" exportCoordinateSystemType="0"
+   globalCoordinateSystemName="local:1 - Euclidean" exportCoordinateSystemType="3"
    transformToModel="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1">
   <Header magic="5786959" version="1"/>
 </Model>
@@ -41,7 +42,7 @@ EXPORT_PARAMS = """<Model globalCoordinateSystem="+proj=geocent +ellps=WGS84 +no
    exportVertexNormals="0" exportTriangles="1" exportTriangleStrips="0"
    meshColor="1 1 1" tileType="0" exportTextureAlpha="0" exportToOneTexture="0"
    embedTextures="0" shrinkTextures="0" oneTextureMaxSide="8192" oneTextureUsePow2TexSide="1"
-   exportCoordinateSystemType="0" settingsAnchor="0 0 0" settingsRotation="0 0 0"
+   exportCoordinateSystemType="3" settingsAnchor="0 0 0" settingsRotation="0 0 0"
    settingsScale="1 1 1" normalSpace="2" normalRange="0" normalFlip="0 0 0"
    formatAndVersionUID="ply 000 " exportModelByParts="0" exportRandomPartColor="0"
    exportCameras="0" exportCamerasAsModelPart="0" exportMaterials="0"

@@ -89,8 +89,10 @@ python analysis/run_group.py GROUP_DIR --metashape     # metashape.sh from $META
 ```
 
 With **RealityScan** (command line, headless; see Install for `$REALITYSCAN`), `analysis/reconstruct_rs.py` does the same with one calibration group per
-view prefix, a High detail model with depth-map quality 3 (`--quality`, assumed to be "Ultra", to confirm), vertex colors, and exports `mesh.ply`,
-`cameras_rs/` (XMP) and the project `realityscan/project.rsproj`:
+view prefix, a High detail model with depth-map quality 3 (`--quality`, assumed to be "Ultra"), vertex colors, and exports `mesh.ply`,
+`cameras_rs/` (XMP) and the project `realityscan/project.rsproj`. The mesh is exported in the frame of the XMP cameras
+(export coordinate system "Same as XMP"): the default "Grid plane" is shifted from it by a constant translation, about
+9 px in the images. Its PLY colors are linear RGB; `mesh_io.load_mesh` converts them to sRGB.
 
 ```bash
 python analysis/run_group.py GROUP_DIR --realityscan
