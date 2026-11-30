@@ -16,7 +16,7 @@ third_party/   Grounded-SAM-2 (git submodule, pinned)
 ```bash
 git clone --recursive https://github.com/RobinBruneau/plant_acquisition_and_phenotyping.git
 cd plant_acquisition_and_phenotyping
-bash envs/install.sh        # conda env `phenotyping` + Grounded-SAM-2 weights (~1.4 GB)
+bash envs/install.sh        # conda env `phenotyping` + Grounded-SAM-2 weights (~3.2 GB, every model size)
 ```
 
 Needs conda, an NVIDIA GPU and a CUDA 12.8 toolkit (`nvcc`, `CUDA_HOME`). Set

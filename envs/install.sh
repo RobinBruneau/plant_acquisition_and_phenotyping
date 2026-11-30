@@ -21,7 +21,9 @@ install_phenotyping() {
     # no build isolation: an isolated build pulls the latest torch (other CUDA than nvcc) instead of the one above
     SAM2_BUILD_ALLOW_ERRORS=0 pip install --no-build-isolation -e .
     pip install --no-build-isolation -e grounding_dino
-    pip install transformers==4.38.2 supervision==0.28.0 pycocotools opencv-python scipy matplotlib pillow pytest
+    # addict, yapf, timm: Grounding DINO's own requirements, which its setup.py does not install
+    pip install transformers==4.38.2 supervision==0.28.0 addict==2.4.0 yapf==0.43.0 timm==1.0.27 \
+        pycocotools opencv-python scipy matplotlib pillow pytest
     conda deactivate
 }
 
