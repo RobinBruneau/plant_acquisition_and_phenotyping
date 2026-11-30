@@ -18,7 +18,8 @@ install_phenotyping() {
     conda activate phenotyping
     pip install $TORCH
     cd "$REPO/third_party/Grounded-SAM-2"
-    SAM2_BUILD_ALLOW_ERRORS=0 pip install -e .
+    # no build isolation: an isolated build pulls the latest torch (other CUDA than nvcc) instead of the one above
+    SAM2_BUILD_ALLOW_ERRORS=0 pip install --no-build-isolation -e .
     pip install --no-build-isolation -e grounding_dino
     pip install transformers==4.38.2 supervision==0.28.0 pycocotools opencv-python scipy matplotlib pillow pytest
     conda deactivate
