@@ -1,9 +1,10 @@
-"""Reproject mesh vertices onto every calibrated view to check a Metashape reconstruction.
+"""Reproject mesh vertices onto every calibrated view to check a Metashape or RealityScan reconstruction.
 
 Usage:
-    python reproject_check.py MESH CAMERAS_XML IMAGES_DIR OUT_DIR
+    python reproject_check.py MESH CAMERAS IMAGES_DIR OUT_DIR
 
-MESH is the exported OBJ/PLY, CAMERAS_XML the Agisoft XML from "Export Cameras".
+MESH is the exported OBJ/PLY, CAMERAS the Agisoft XML from "Export Cameras" (cameras.xml) or the folder of
+RealityScan XMP written by reconstruct_rs.py (cameras_rs/).
 One overlay JPEG per aligned camera is written to OUT_DIR (red dots = projected vertices).
 No occlusion test is done: vertices hidden behind the plant are drawn too.
 """
@@ -34,12 +35,22 @@ def _similarity(el):
     return m
 
 
+def find_cameras(acq_dir):
+    """Cameras of an acquisition: Metashape cameras.xml, else the RealityScan XMP folder cameras_rs/, else None."""
+    for path in (acq_dir / "cameras.xml", acq_dir / "cameras_rs"):
+        if path.exists():
+            return path
+    return None
+
+
 def load_cameras(xml_path, apply_chunk_transform=True):
-    """Parse an Agisoft cameras XML.
+    """Parse an Agisoft cameras XML, or a folder of RealityScan XMP (see _load_xmp_cameras).
 
     Returns (cameras, unaligned_labels); each camera is a dict with
     'label', 'calib' (intrinsics + width/height) and 'world_to_cam' (4x4).
     """
+    if Path(xml_path).is_dir():
+        return _load_xmp_cameras(Path(xml_path))
     chunk = ET.parse(xml_path).getroot().find("chunk")
     sensors = {}
     for s in chunk.iterfind("sensors/sensor"):
@@ -68,6 +79,53 @@ def load_cameras(xml_path, apply_chunk_transform=True):
             cam_to_world = chunk_t @ components.get(c.get("component_id"), np.eye(4)) @ cam_to_world
         cameras.append({"label": c.get("label"), "calib": sensors[c.get("sensor_id")],
                         "world_to_cam": np.linalg.inv(cam_to_world)})
+    return cameras, unaligned
+
+
+_XCR = "{http://www.capturingreality.com/ns/xcr/1.1#}"
+
+
+def _load_xmp_cameras(xmp_dir):
+    """Parse RealityScan XMP (one <label>.xmp per view, from "Export XMP"), into the Metashape calib of project().
+
+    Convention, from RealityScan's own "OpenCV-compliant" export (calibration.xml of the install): Rotation is
+    world-to-camera (row-major), Position the camera centre, f_px = FocalLength35mm / 36 * max(W, H), principal
+    point = image centre + PrincipalPoint{U,V} * max(W, H), Brown coefficients on normalized coordinates with
+    t1 = OpenCV p2 and t2 = OpenCV p1 (= Metashape p1, p2). The XMP holds no image size: it is read from the
+    acquisition's image/ (next to xmp_dir). A view without Rotation/Position is unaligned.
+    """
+    images_dir = xmp_dir.parent / "image"
+    cameras, unaligned = [], []
+    for path in sorted(xmp_dir.glob("*.xmp")):
+        label = path.stem
+        d = ET.parse(path).getroot().find(".//{http://www.w3.org/1999/02/22-rdf-syntax-ns#}Description")
+        # RealityScan writes a value as an element or, when it fits on the line, as an attribute
+        rotation, position = (d.findtext(_XCR + k) or d.get(_XCR + k) for k in ("Rotation", "Position"))
+        if not rotation or not position:
+            unaligned.append(label)
+            continue
+        model = d.get(_XCR + "DistortionModel")
+        if model not in ("brown3", "brown4", "brown3t2", "brown4t2", "perspective") or float(d.get(_XCR + "Skew", 0)):
+            raise ValueError(f"{path}: unsupported RealityScan camera (DistortionModel={model}, Skew must be 0)")
+        image_path = _find_image(images_dir, label)
+        if image_path is None:
+            raise FileNotFoundError(f"{path}: no image {label} in {images_dir} to read the image size from")
+        width, height = Image.open(image_path).size
+        s = max(width, height)
+        fx = float(d.get(_XCR + "FocalLength35mm")) / 36 * s
+        fy = fx * float(d.get(_XCR + "AspectRatio", 1))
+        k1, k2, k3, k4, t1, t2 = (np.array(d.findtext(_XCR + "DistortionCoeficients", "0 0 0 0 0 0").split(), dtype=float)
+                                  if model != "perspective" else np.zeros(6))
+        # Metashape model: u uses f + b1, v uses f
+        calib = {"f": fy, "b1": fx - fy, "b2": 0.0, "cx": float(d.get(_XCR + "PrincipalPointU")) * s,
+                 "cy": float(d.get(_XCR + "PrincipalPointV")) * s, "k1": k1, "k2": k2, "k3": k3, "k4": k4,
+                 "p1": t1, "p2": t2, "width": width, "height": height}
+        R = np.array(rotation.split(), dtype=float).reshape(3, 3)
+        world_to_cam = np.eye(4)
+        world_to_cam[:3, :3], world_to_cam[:3, 3] = R, -R @ np.array(position.split(), dtype=float)
+        cameras.append({"label": label, "calib": calib, "world_to_cam": world_to_cam})
+    if not cameras and not unaligned:
+        raise FileNotFoundError(f"no .xmp in {xmp_dir}")
     return cameras, unaligned
 
 

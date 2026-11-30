@@ -245,3 +245,47 @@ def test_sizes_in_pixels_ignore_mesh_density_and_scale(tmp_path):
               for cam in cameras]  # the same rig around the scaled scene: camera translation times 3
     fine = vertex_areas(3 * grid, faces).sum() / pixel_footprint(3 * grid, scaled) ** 2
     assert np.isclose(vertex_areas(VERTICES, FACES).sum(), 1) and np.isclose(coarse, fine)
+
+
+def test_projection_from_realityscan_xmp(tmp_path):
+    from PIL import Image
+    (tmp_path / "image").mkdir()
+    for label in ("aligned", "lost"):
+        Image.new("RGB", (100, 200)).save(tmp_path / "image" / f"{label}.png")
+    xmp_dir = tmp_path / "cameras_rs"
+    xmp_dir.mkdir()
+    head = ('<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'
+            '<rdf:Description xmlns:xcr="http://www.capturingreality.com/ns/xcr/1.1#" xcr:DistortionModel="brown3" '
+            # f = 180 / 36 * max(100, 200) = 1000 px, principal point offset (3, -2) px
+            'xcr:FocalLength35mm="180" xcr:Skew="0" xcr:AspectRatio="1" xcr:PrincipalPointU="0.015" '
+            'xcr:PrincipalPointV="-0.01">')
+    (xmp_dir / "aligned.xmp").write_text(head + "<xcr:Rotation>1 0 0 0 1 0 0 0 1</xcr:Rotation><xcr:Position>0 0 -5"
+                                         "</xcr:Position><xcr:DistortionCoeficients>0 0 0 0 0 0</xcr:DistortionCoeficients>"
+                                         "</rdf:Description></rdf:RDF></x:xmpmeta>")
+    (xmp_dir / "lost.xmp").write_text(head + "</rdf:Description></rdf:RDF></x:xmpmeta>")
+    # same pose, Position written as an attribute (RealityScan does so when it fits on the line)
+    Image.new("RGB", (100, 200)).save(tmp_path / "image" / "attr.png")
+    (xmp_dir / "attr.xmp").write_text(head.replace('xcr:Skew', 'xcr:Position="0 0 -5" xcr:Skew')
+                                      + "<xcr:Rotation>1 0 0 0 1 0 0 0 1</xcr:Rotation>"
+                                      "</rdf:Description></rdf:RDF></x:xmpmeta>")
+    cameras, unaligned = load_cameras(xmp_dir)
+    assert unaligned == ["lost"] and len(cameras) == 2
+    assert np.allclose(cameras[0]["world_to_cam"], cameras[1]["world_to_cam"])
+    # same camera as test_projection_with_chunk_scale, with the world not scaled: (0.5, 0, 0) -> x = 0.1
+    uv, in_front = project(np.array([[0.0, 0, 0], [0.5, 0, 0], [0, 0, -20.0]]),
+                           cameras[0]["world_to_cam"], cameras[0]["calib"])
+    assert np.allclose(uv[0], [53, 98]) and np.allclose(uv[1], [153, 98])
+    assert in_front.tolist() == [True, True, False]
+
+
+def test_realityscan_ply_colors_are_converted_to_srgb(tmp_path):
+    from mesh_io import load_mesh
+    v = np.array([(0, 0, 0, 0.0024898, 0.2140, 1.0), (1, 0, 0, 0, 0, 0), (0, 1, 0, 0, 0, 0)],
+                 dtype=[(n, "<f4") for n in ("x", "y", "z", "red", "green", "blue")])
+    f = np.array([(3, (0, 1, 2))], dtype=[("n", "u1"), ("i", "<i4", (3,))])
+    header = ("ply\nformat binary_little_endian 1.0\n{}element vertex 3\n"
+              + "".join(f"property float {n}\n" for n in ("x", "y", "z", "red", "green", "blue"))
+              + "element face 1\nproperty list uchar int vertex_indices\nend_header\n")
+    for comment, expected in (("comment Created in RealityScan\n", [0.0322, 0.5, 1.0]), ("", [0.0024898, 0.214, 1.0])):
+        (tmp_path / "m.ply").write_bytes(header.format(comment).encode() + v.tobytes() + f.tobytes())
+        assert np.allclose(load_mesh(tmp_path / "m.ply")[1][0], expected, atol=1e-3)

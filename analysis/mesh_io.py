@@ -26,7 +26,7 @@ def _load_ply(path):
     with open(path, "rb") as fh:
         if fh.readline().strip() != b"ply":
             raise ValueError(f"Not a PLY file: {path}")
-        fmt, elements = None, []
+        fmt, elements, realityscan = None, [], False
         while True:
             line = fh.readline()
             if not line:
@@ -36,7 +36,9 @@ def _load_ply(path):
                 continue
             if tok[0] == "end_header":
                 break
-            if tok[0] == "format":
+            if tok[:3] == ["comment", "Created", "in"] and tok[3:4] == ["RealityScan"]:
+                realityscan = True
+            elif tok[0] == "format":
                 fmt = tok[1]
             elif tok[0] == "element":
                 elements.append((tok[1], int(tok[2]), []))
@@ -62,6 +64,10 @@ def _load_ply(path):
         colors = np.stack([v["red"], v["green"], v["blue"]], axis=1).astype(np.float64)
         if v["red"].dtype == np.uint8:
             colors /= 255.0
+        elif realityscan:
+            # RealityScan writes float PLY colors in linear RGB (its OBJ export holds the sRGB ones)
+            c = np.clip(colors, 0, 1)
+            colors = np.where(c <= 0.0031308, 12.92 * c, 1.055 * c ** (1 / 2.4) - 0.055)
     faces = np.zeros((0, 3), dtype=np.int64)
     if "face" in data and len(data["face"]):
         f = data["face"]

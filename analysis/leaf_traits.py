@@ -3,7 +3,7 @@
 Usage (conda env `phenotyping`):
     python leaf_traits.py ACQ_DIR [ACQ_DIR ...] [--check-view LABEL]
 
-Each ACQ_DIR must hold mesh_green.ply, cameras.xml, mesh_green_leaves.json and leaf_axes.json.
+Each ACQ_DIR must hold mesh_green.ply, cameras (cameras.xml or cameras_rs/), mesh_green_leaves.json and leaf_axes.json.
 Each Metashape reconstruction has its own arbitrary scale, but all acquisitions
 share the same camera rig: each one is rescaled so that its camera centers match those of the reference
 acquisition (--reference, default: the first ACQ_DIR). All lengths and areas are then in the mesh units of the
@@ -29,7 +29,7 @@ from scipy.spatial import ConvexHull
 
 from leaf_axes import polyline_length, up_direction
 from mesh_io import load_mesh, vertex_areas
-from reproject_check import load_cameras, pixel_footprint, project
+from reproject_check import load_cameras, find_cameras, pixel_footprint, project
 
 MIN_LEAF_AREA_PX2 = 9000  # smaller 3D leaves (~500 vertices at Ultra quality) are mostly rosette-heart fragments: kept in the CSV, not plotted
 MIN_SECTIONS = 5          # fewer cross-sections than this: widths are reported but flagged unreliable
@@ -143,10 +143,10 @@ def acquisition_traits(acq_dir, reference_dir):
         labels = np.array(json.load(fh)["vertex_leaf_id"])
     with open(acq_dir / "leaf_axes.json") as fh:
         axes = json.load(fh)
-    centers = camera_centers(acq_dir / "cameras.xml")
-    size = vertex_areas(vertices, faces) / pixel_footprint(vertices, load_cameras(acq_dir / "cameras.xml")[0]) ** 2
+    centers = camera_centers(find_cameras(acq_dir))
+    size = vertex_areas(vertices, faces) / pixel_footprint(vertices, load_cameras(find_cameras(acq_dir))[0]) ** 2
     up = up_direction(vertices, np.array(list(centers.values())))
-    scale = rig_scale(centers, camera_centers(reference_dir / "cameras.xml"))
+    scale = rig_scale(centers, camera_centers(find_cameras(reference_dir)))
     # rescale every length read from the mesh or the axes; areas follow as scale**2
     vertices = vertices * scale
     center = np.array(axes["center"]) * scale
@@ -290,7 +290,7 @@ def save_check_view(acq_dir, view, rows, out_path):
     """Draw each leaf axis over one cropped view: petiole in orange, blade in blue, white dot at the limit."""
     import cv2  # only needed for this optional figure
 
-    cam = next(c for c in load_cameras(acq_dir / "cameras.xml")[0] if c["label"] == view)
+    cam = next(c for c in load_cameras(find_cameras(acq_dir))[0] if c["label"] == view)
     with open(acq_dir / "image_crop" / "crops.json") as fh:
         x0, y0 = json.load(fh)["crops"][view + ".png"][:2]
     image = cv2.imread(str(acq_dir / "image_crop" / (view + ".png")))
@@ -324,8 +324,8 @@ def main():
     parser.add_argument("--out-dir", type=Path, help="output folder (default: results/ next to the acquisitions)")
     args = parser.parse_args()
     reference_dir = (args.reference or args.acq_dirs[0]).resolve()
-    if not (reference_dir / "cameras.xml").is_file():
-        parser.error(f"no cameras.xml in the reference acquisition {reference_dir}")
+    if find_cameras(reference_dir) is None:
+        parser.error(f"no cameras (cameras.xml or cameras_rs/) in the reference acquisition {reference_dir}")
     out_dir = args.out_dir or args.acq_dirs[0].resolve().parent / "results"
     out_dir.mkdir(parents=True, exist_ok=True)
     rows, plants, profiles = [], [], []

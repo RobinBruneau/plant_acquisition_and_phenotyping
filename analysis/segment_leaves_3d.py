@@ -3,7 +3,7 @@
 Usage (conda env `phenotyping`):
     python segment_leaves_3d.py ACQ_DIR [ACQ_DIR ...]
 
-Each ACQ_DIR must hold mesh_green.ply, cameras.xml, image_crop/crops.json and
+Each ACQ_DIR must hold mesh_green.ply, cameras (cameras.xml or cameras_rs/), image_crop/crops.json and
 image_crop_seg_clean/results_*.json. Each 2D mask can first be eroded by ERODE_PX pixels (off by default:
 on a leaf lying over another one, it hands the margin of the upper leaf to the lower one). In every view
 the vertices that are not hidden behind the plant take the id of the 2D mask they project into; masks of
@@ -31,7 +31,7 @@ from scipy.ndimage import minimum_filter
 from scipy.sparse.csgraph import connected_components, dijkstra
 
 from mesh_io import load_mesh, save_ply, vertex_areas
-from reproject_check import load_cameras, pixel_footprint, project
+from reproject_check import load_cameras, find_cameras, pixel_footprint, project
 
 DEPTH_CELL_PX = 6          # cell of the point-splat depth buffer, in original image pixels
 DEPTH_TOLERANCE_CELLS = 3  # a vertex is hidden if it lies deeper than the front surface by this many cells
@@ -206,7 +206,7 @@ def segment_acquisition(acq_dir):
     """Return (vertices, faces, leaf id per vertex, report dict) for one acquisition."""
     vertices, _, faces = load_mesh(acq_dir / "mesh_green.ply")
     normals = vertex_normals(vertices, faces)
-    cameras, _ = load_cameras(acq_dir / "cameras.xml")
+    cameras, _ = load_cameras(find_cameras(acq_dir))
     size = vertex_areas(vertices, faces) / pixel_footprint(vertices, cameras) ** 2  # px^2 per vertex
     with open(acq_dir / "image_crop" / "crops.json") as fh:
         crops = json.load(fh)["crops"]

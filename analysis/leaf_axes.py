@@ -30,7 +30,7 @@ from scipy.sparse.csgraph import connected_components, dijkstra
 from scipy.spatial import cKDTree
 
 from mesh_io import load_mesh, save_ply, vertex_areas
-from reproject_check import load_cameras, pixel_footprint, project
+from reproject_check import load_cameras, find_cameras, pixel_footprint, project
 from segment_leaves_3d import leaf_colors
 
 CENTER_MIN_LEAF_AREA_PX2 = 9000  # only leaves of at least this mesh area in image pixels^2 (~500 vertices at Ultra quality) vote for the center
@@ -218,7 +218,7 @@ def save_check_view(acq_dir, view, center, axes, sections, out_path):
     """Draw the axes (center = white dot, tips = dots) and cross-sections over one cropped view."""
     import cv2  # only needed for this optional figure
 
-    cam = next(c for c in load_cameras(acq_dir / "cameras.xml")[0] if c["label"] == view)
+    cam = next(c for c in load_cameras(find_cameras(acq_dir))[0] if c["label"] == view)
     with open(acq_dir / "image_crop" / "crops.json") as fh:
         x0, y0 = json.load(fh)["crops"][view + ".png"][:2]
     image = cv2.imread(str(acq_dir / "image_crop" / (view + ".png")))
@@ -290,7 +290,7 @@ def main():
         vertices, _, faces = load_mesh(acq_dir / "mesh_green.ply")
         with open(acq_dir / "mesh_green_leaves.json") as fh:
             labels = np.array(json.load(fh)["vertex_leaf_id"])
-        cameras = load_cameras(acq_dir / "cameras.xml")[0]
+        cameras = load_cameras(find_cameras(acq_dir))[0]
         camera_positions = np.array([np.linalg.inv(c["world_to_cam"])[:3, 3] for c in cameras])
         size = vertex_areas(vertices, faces) / pixel_footprint(vertices, cameras) ** 2  # px^2 per vertex
         center = rosette_center(vertices, labels, up_direction(vertices, camera_positions), size)

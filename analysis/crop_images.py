@@ -3,7 +3,7 @@
 Usage:
     python crop_images.py ACQ_DIR [ACQ_DIR ...]
 
-Each ACQ_DIR must hold image/, cameras.xml and mesh_green.ply. Crops are written to
+Each ACQ_DIR must hold image/, cameras (cameras.xml or cameras_rs/) and mesh_green.ply. Crops are written to
 ACQ_DIR/image_crop/ under the original file names, with the boxes in image_crop/crops.json.
 """
 import argparse
@@ -14,7 +14,7 @@ import numpy as np
 from PIL import Image
 
 from mesh_io import load_mesh
-from reproject_check import _find_image, load_cameras, project
+from reproject_check import _find_image, load_cameras, find_cameras, project
 
 MARGIN_PX = 10
 
@@ -37,7 +37,7 @@ def crop_box(uv, width, height, margin=MARGIN_PX):
 def crop_acquisition(acq_dir, views=None):
     """Crop the views of one acquisition (all aligned cameras, or only the labels in `views`)."""
     vertices, _, _ = load_mesh(acq_dir / "mesh_green.ply")
-    cameras, unaligned = load_cameras(acq_dir / "cameras.xml")
+    cameras, unaligned = load_cameras(find_cameras(acq_dir))
     out_dir = acq_dir / "image_crop"
     out_dir.mkdir(exist_ok=True)
 

@@ -4,7 +4,8 @@ Usage (conda env `phenotyping`):
     python compare_groups.py GROUP [GROUP ...] --out-dir OUT_DIR
 
 Each GROUP is a group folder processed by run_group.py (its results/ is read) or directly a folder
-holding plant_traits.csv and leaf_traits.csv; the group is named after the folder. The statistical unit
+holding plant_traits.csv and leaf_traits.csv; the group is named after the folder, plus the software for a
+GROUP_DIR/results_<software>/ of run_group.py (e.g. arabidopsis_metashape vs arabidopsis_realityscan). The statistical unit
 is the plant: leaf traits are first reduced to their median per plant over the leaves of at least
 MIN_LEAF_AREA_PX2 of mesh (testing leaves directly would count the leaves of one plant as independent
 samples). Each trait is then tested across groups, Mann-Whitney U for two groups, Kruskal-Wallis for more,
@@ -135,7 +136,9 @@ def main():
         results_dir = path if (path / "plant_traits.csv").is_file() else path / "results"
         if not (results_dir / "plant_traits.csv").is_file():
             parser.error(f"no plant_traits.csv in {path} or {path / 'results'}: run run_group.py first")
-        group = path.name if results_dir == path / "results" else path.parent.name
+        group = results_dir.parent.name
+        if results_dir.name.startswith("results_"):  # run_group.py --metashape / --realityscan
+            group += "_" + results_dir.name[len("results_"):]
         if group in groups:
             parser.error(f"two groups named {group}")
         groups.append(group)
